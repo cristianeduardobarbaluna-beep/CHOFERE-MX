@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0a0a0a">
+    <title>DriveReal Pro - Navegador GPS</title>
+    
+    <!-- Leaflet -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Routing Machine -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Roboto+Mono:wght@500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            font-family: 'Inter', sans-serif;
+        }
+
+        :root {
+            --bg: #0a0a0a;
+            --panel: rgba(20, 20, 20, 0.98);
+            --accent: #00ff88;
+            --accent-dim: rgba(0, 255, 136, 0.2);
+            --warning: #ffaa00;
+            --danger: #ff3333;
+            --info: #3388ff;
+        }
+
+        body {
+            background: var(--bg);
+            color: white;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Diagnóstico */
+        .setup-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg);
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .setup-screen.hidden { display: none; }
+
+        .setup-header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding-top: 20px;
+        }
+
+        .setup-header h1 {
+            font-size: 32px;
+            color: var(--accent);
+            margin-bottom: 8px;
+        }
+
+        .setup-header p { color: rgba(255,255,255,0.6); }
+
+        .setup-step {
+            background: var(--panel);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: flex-start;
+            gap: 16px;
+        }
+
+        .step-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            flex-shrink: 0;
+        }
+
+        .step-icon.pending { background: rgba(255,170,0,0.2); color: var(--warning); }
+        .step-icon.success { background: rgba(0,255,136,0.2); color: var(--accent); }
+        .step-icon.error { background: rgba(255,51,51,0.2); color: var(--danger); }
+
+        .step-content { flex: 1; }
+        .step-content h3 { font-size: 16px; margin-bottom: 4px; }
+        .step-content p { font-size: 13px; color: rgba(255,255,255,0.6); line-height: 1.4; }
+
+        .btn {
+            width: 100%;
+            padding: 18px;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 12px;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #000;
+        }
+
+        .btn-secondary {
+            background: rgba(255,255,255,0.1);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* App Principal */
+        .app-container {
+            display: grid;
+            grid-template-rows: auto 1fr auto;
+            height: 100vh;
+            display: none;
+        }
+
+        .app-container.active { display: grid; }
+
+        /* Header con búsqueda */
+        .header {
+            background: var(--panel);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding: 12px 16px;
+            z-index: 100;
+        }
+
+        .search-container {
+            position: relative;
+            margin-bottom: 12px;
+        }
+
+        .search-box {
+            width: 100%;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 12px;
+            padding: 14px 16px 14px 44px;
+            color: white;
+            font-size: 16px;
+            outline: none;
+        }
+
+        .search-box:focus {
+            border-color: var(--accent);
+            background: rgba(255,255,255,0.15);
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: rgba(255,255,255,0.5);
+        }
+
+        .search-results {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: var(--panel);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            margin-top: 8px;
+            max-height: 300px;
+            overflow-y: auto;
+            display: none;
+            z-index: 1000;
+        }
+
+        .search-results.active { display: block; }
+
+        .result-item {
+            padding: 16px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .result-item:hover { background: rgba(255,255,255,0.05); }
+        .result-item:last-child { border-bottom: none; }
+
+        .result-icon {
+            width: 40px;
+            height: 40px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--accent);
+        }
+
+        .result-info { flex: 1; }
+        .result-name { font-weight: 600; margin-bottom: 2px; }
+        .result-address { font-size: 13px; color: rgba(255,255,255,0.5); }
+
+        /* Navegación activa */
+        .nav-active {
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            gap: 16px;
+            align-items: center;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .nav-arrow {
+            width: 56px;
+            height: 56px;
+            background: var(--accent-dim);
+            border: 2px solid var(--accent);
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            color: var(--accent);
+        }
+
+        .nav-details { flex: 1; }
+        .nav-distance {
+            font-size: 36px;
+            font-weight: 800;
+            font-family: 'Roboto Mono', monospace;
+            color: var(--accent);
+            line-height: 1;
+        }
+
+        .nav-instruction {
+            font-size: 14px;
+            color: rgba(255,255,255,0.7);
+            margin-top: 4px;
+        }
+
+        .nav-eta {
+            text-align: right;
+            background: rgba(255,255,255,0.05);
+            padding: 12px 16px;
+            border-radius: 12px;
+        }
+
+        .eta-time {
+            font-size: 24px;
+            font-weight: 800;
+            font-family: 'Roboto Mono', monospace;
+            color: var(--accent);
+        }
+
+        .eta-label {
+            font-size: 11px;
+            color: rgba(255,255,255,0.5);
+            text-transform: uppercase;
+        }
+
+        /* Mapa */
+        .map-container {
+            position: relative;
+            background: #111;
+        }
+
+        #map { width: 100%; height: 100%; }
+
+        .map-controls {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 400;
+        }
+
+        .map-btn {
+            width: 48px;
+            height: 48px;
+            background: var(--panel);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 12px;
+            color: white;
+            font-size: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            backdrop-filter: blur(10px);
+        }
+
+        .gps-status {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            background: var(--panel);
+            padding: 8px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            z-index: 400;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .gps-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--danger);
+            animation: blink 2s infinite;
+        }
+
+        .gps-dot.active {
+            background: var(--accent);
+            animation: none;
+            box-shadow: 0 0 10px var(--accent);
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        /* Velocímetro */
+        .speed-panel {
+            position: absolute;
+            bottom: 140px;
+            right: 16px;
+            z-index: 400;
+        }
+
+        .speed-box {
+            background: var(--panel);
+            border: 2px solid rgba(255,255,255,0.2);
+            border-radius: 20px;
+            padding: 20px;
+            width: 130px;
+            text-align: center;
+            backdrop-filter: blur(10px);
+        }
+
+        .speed-value {
+            font-size: 52px;
+            font-weight: 800;
+            font-family: 'Roboto Mono', monospace;
+            line-height: 1;
+            transition: color 0.3s;
+        }
+
+        .speed-value.danger { color: var(--danger); text-shadow: 0 0 20px rgba(255,51,51,0.5); }
+        .speed-value.warning { color: var(--warning); }
+
+        .speed-unit {
+            font-size: 13px;
+            color: rgba(255,255,255,0.5);
+            margin-top: 4px;
+        }
+
+        .speed-limit-box {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            font-size: 12px;
+        }
+
+        .limit-badge {
+            background: var(--warning);
+            color: #000;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-weight: 700;
+        }
+
+        /* Footer */
+        .footer {
+            background: var(--panel);
+            border-top: 1px solid rgba(255,255,255,0.1);
+            padding: 12px 16px;
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 16px;
+            align-items: center;
+            z-index: 100;
+        }
+
+        /* Spotify */
+        .music-section {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+
+        .music-artwork {
+            width: 56px;
+            height: 56px;
+            background: linear-gradient(135deg, #1DB954, #1ed760);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            flex-shrink: 0;
+            position: relative;
+        }
+
+        .music-artwork img {
+            width: 100%;
+            height: 100%;
+            border-radius: 8px;
+            object-fit: cover;
+            display: none;
+        }
+
+        .music-info { flex: 1; min-width: 0; }
+
+        .music-track {
+            font-size: 15px;
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .music-artist {
+            font-size: 13px;
+            color: rgba(255,255,255,0.6);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .music-controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-top: 6px;
+        }
+
+        .m-btn {
+            background: none;
+            border: none;
+            color: rgba(255,255,255,0.7);
+            font-size: 18px;
+            cursor: pointer;
+            padding: 4px;
+        }
+
+        .m-btn.play {
+            width: 36px;
+            height: 36px;
+            background: var(--accent);
+            color: #000;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .spotify-connect {
+            background: #1DB954;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 6px;
+        }
+
+        .control-btns {
+            display: flex;
+            gap: 10px;
+        }
+
+        .ctrl-btn {
+            width: 56px;
+            height: 56px;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 16px;
+            color: white;
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        /* Cancelar navegación */
+        .cancel-nav {
+            position: absolute;
+            top: 80px;
+            left: 16px;
+            z-index: 400;
+            background: var(--danger);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            display: none;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .cancel-nav.active { display: flex; }
+
+        /* Android Auto Mode */
+        @media (display-mode: fullscreen) {
+            .header { padding: 8px 12px; }
+            .speed-box { transform: scale(0.9); }
+        }
+
+        /* Landscape para coche */
+        @media (orientation: landscape) and (min-width: 600px) {
+            .app-container {
+                grid-template-columns: 350px 1fr;
+                grid-template-rows: 1fr auto;
+            }
+            
+            .header {
+                grid-column: 1;
+                grid-row: 1;
+                border-bottom: none;
+                border-right: 1px solid rgba(255,255,255,0.1);
+                display: flex;
+                flex-direction: column;
+            }
+            
+            .map-container {
+                grid-column: 2;
+                grid-row: 1 / 3;
+            }
+            
+            .footer {
+                grid-column: 1;
+                grid-row: 2;
+                border-top: none;
+                border-right: 1px solid rgba(255,255,255,0.1);
+            }
+            
+            .speed-panel {
+                right: auto;
+                left: 370px;
+                bottom: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Setup Inicial -->
+    <div class="setup-screen" id="setupScreen">
+        <div class="setup-header">
+            <h1><i class="fas fa-car"></i> DriveReal Pro</h1>
+            <p>Configuración inicial requerida</p>
+        </div>
+
+        <div class="setup-step" id="stepGps">
+            <div class="step-icon pending" id="iconGps"><i class="fas fa-satellite"></i></div>
+            <div class="step-content">
+                <h3>GPS del Dispositivo</h3>
+                <p id="textGps">Se requiere acceso a tu ubicación para navegación en tiempo real.</p>
+                <button class="btn btn-secondary" onclick="testGps()" id="btnTestGps">Probar GPS</button>
+            </div>
+        </div>
+
+        <div class="setup-step" id="stepSpotify">
+            <div class="step-icon pending" id="iconSpotify"><i class="fab fa-spotify"></i></div>
+            <div class="step-content">
+                <h3>Spotify (Opcional)</h3>
+                <p>Conecta tu cuenta Premium para controlar la música desde la app.</p>
+                <button class="btn btn-secondary" onclick="setupSpotify()" id="btnSpotify">Conectar Spotify</button>
+            </div>
+        </div>
+
+        <div class="setup-step">
+            <div class="step-icon pending"><i class="fas fa-search"></i></div>
+            <div class="step-content">
+                <h3>Búsqueda de Destinos</h3>
+                <p>Usa la barra de búsqueda para encontrar direcciones. Funciona con OpenStreetMap (gratuito).</p>
+            </div>
+        </div>
+
+        <button class="btn btn-primary" id="btnStart" onclick="startApp()" disabled>
+            <i class="fas fa-play"></i> Iniciar Navegación
+        </button>
+        
+        <button class="btn btn-secondary" onclick="skipSetup()">
+            Omitir configuración (Modo Demo)
+        </button>
+    </div>
+
+    <!-- App Principal -->
+    <div class="app-container" id="appContainer">
+        
+        <!-- Header -->
+        <div class="header">
+            <div class="search-container">
+                <i class="fas fa-search search-icon"></i>
+                <input type="text" class="search-box" id="searchInput" 
+                       placeholder="¿A dónde quieres ir?" autocomplete="off">
+                <div class="search-results" id="searchResults"></div>
+            </div>
+
+            <div class="nav-active" id="navPanel" style="display: none;">
+                <div class="nav-arrow" id="navArrow">
+                    <i class="fas fa-arrow-up"></i>
+                </div>
+                <div class="nav-details">
+                    <div class="nav-distance" id="navDistance">-- m</div>
+                    <div class="nav-instruction" id="navInstruction">Continúa recto</div>
+                </div>
+                <div class="nav-eta">
+                    <div class="eta-time" id="etaTime">--:--</div>
+                    <div class="eta-label">Llegada</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mapa -->
+        <div class="map-container">
+            <div id="map"></div>
+            
+            <button class="cancel-nav" id="cancelNav" onclick="cancelNavigation()">
+                <i class="fas fa-times"></i> Cancelar
+            </button>
+
+            <div class="gps-status" id="gpsStatus">
+                <div class="gps-dot" id="gpsDot"></div>
+                <span id="gpsText">Buscando señal...</span>
+            </div>
+
+            <div class="map-controls">
+                <button class="map-btn" onclick="centerOnUser()" title="Mi ubicación">
+                    <i class="fas fa-crosshairs"></i>
+                </button>
+                <button class="map-btn" onclick="toggleTraffic()" title="Tráfico">
+                    <i class="fas fa-traffic-light"></i>
+                </button>
+                <button class="map-btn" onclick="toggleView()" title="Vista">
+                    <i class="fas fa-layer-group"></i>
+                </button>
+            </div>
+
+            <div class="speed-panel">
+                <div class="speed-box">
+                    <div class="speed-value" id="speedValue">0</div>
+                    <div class="speed-unit">KM/H</div>
+                    <div class="speed-limit-box">
+                        <span>Límite</span>
+                        <span class="limit-badge" id="limitBadge">50</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <div class="music-section">
+                <div class="music-artwork" id="musicArtwork">
+                    <i class="fab fa-spotify" id="spIcon"></i>
+                    <img id="albumImg" src="" alt="">
+                </div>
+                <div class="music-info">
+                    <div class="music-track" id="musicTrack">Música</div>
+                    <div class="music-artist" id="musicArtist">Conecta Spotify</div>
+                    <div class="music-controls" id="musicControls" style="display: none;">
+                        <button class="m-btn" onclick="musicPrev()"><i class="fas fa-step-backward"></i></button>
+                        <button class="m-btn play" onclick="musicToggle()" id="playBtn"><i class="fas fa-play"></i></button>
+                        <button class="m-btn" onclick="musicNext()"><i class="fas fa-step-forward"></i></button>
+                    </div>
+                    <button class="spotify-connect" id="connectBtn" onclick="setupSpotify()">
+                        <i class="fab fa-spotify"></i> Conectar
+                    </button>
+                </div>
+            </div>
+
+            <div class="control-btns">
+                <button class="ctrl-btn" onclick="toggleMute()" id="btnMute">
+                    <i class="fas fa-volume-up"></i>
+                </button>
+                <button class="ctrl-btn" onclick="showMenu()">
+                    <i class="fas fa-ellipsis-v"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+    <script src="https://sdk.scdn.co/spotify-player.js"></script>
+    
+    <script>
+        // ==================== CONFIGURACIÓN ====================
+        const CONFIG = {
+            SPOTIFY_CLIENT_ID: '', // TU_CLIENT_ID_AQUI
+            GEOCODING_API: 'https://nominatim.openstreetmap.org/search',
+            ROUTING_API: 'https://router.project-osrm.org/route/v1/driving/'
+        };
+
+        // ==================== VARIABLES GLOBALES ====================
+        let map, userMarker, routingControl;
+        let watchId = null;
+        let positionHistory = [];
+        let currentSpeed = 0;
+        let isNavigating = false;
+        let destination = null;
+        let spotifyPlayer = null;
+        let spotifyToken = localStorage.getItem('spotify_token');
+        let isMuted = false;
+        let isDemoMode = false;
+
+        // ==================== SETUP INICIAL ====================
+        function testGps() {
+            if (!navigator.geolocation) {
+                updateStep('Gps', 'error', 'GPS no soportado en este dispositivo');
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    updateStep('Gps', 'success', `GPS funcionando. Precisión: ${Math.round(pos.coords.accuracy)}m`);
+                    document.getElementById('btnStart').disabled = false;
+                },
+                (err) => {
+                    let msg = 'Error: ';
+                    switch(err.code) {
+                        case 1: msg += 'Permiso denegado. Activa ubicación en ajustes.'; break;
+                        case 2: msg += 'GPS no disponible.'; break;
+                        case 3: msg += 'Tiempo agotado.'; break;
+                        default: msg += err.message;
+                    }
+                    updateStep('Gps', 'error', msg);
+                },
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            );
+        }
+
+        function updateStep(type, status, message) {
+            const icon = document.getElementById('icon' + type);
+            const text = document.getElementById('text' + type);
+            
+            icon.className = 'step-icon ' + status;
+            icon.innerHTML = status === 'success' ? '<i class="fas fa-check"></i>' : 
+                            status === 'error' ? '<i class="fas fa-times"></i>' : 
+                            '<i class="fas fa-hourglass-half"></i>';
+            
+            if (text) text.textContent = message;
+        }
+
+        function setupSpotify() {
+            if (!CONFIG.SPOTIFY_CLIENT_ID) {
+                alert('CONFIGURACIÓN REQUERIDA:\n\n1. Ve a developer.spotify.com/dashboard\n2. Crea una app\n3. Copia el Client ID en el código (línea 432)\n4. Agrega esta URL en Redirect URIs:\n' + window.location.origin + window.location.pathname);
+                return;
+            }
+
+            const scopes = 'streaming user-read-email user-read-private user-modify-playback-state user-read-playback-state';
+            const url = `https://accounts.spotify.com/authorize?client_id=${CONFIG.SPOTIFY_CLIENT_ID}&response_type=token&redirect_uri=${encodeURIComponent(window.location.origin + window.location.pathname)}&scope=${encodeURIComponent(scopes)}`;
+            
+            window.location.href = url;
+        }
+
+        function skipSetup() {
+            isDemoMode = true;
+            startApp();
+        }
+
+        function startApp() {
+            document.getElementById('setupScreen').classList.add('hidden');
+            document.getElementById('appContainer').classList.add('active');
+            
+            initMap();
+            if (!isDemoMode) startGpsTracking();
+            else startDemoMode();
+            
+            initSearch();
+            checkSpotifyAuth();
+            
+            // Mantener pantalla encendida
+            if ('wakeLock' in navigator) {
+                navigator.wakeLock.request('screen').catch(() => {});
+            }
+        }
+
+        // ==================== MAPA Y NAVEGACIÓN ====================
+        function initMap() {
+            map = L.map('map', {
+                zoomControl: false,
+                attributionControl: false
+            }).setView([19.4326, -99.1332], 15);
+
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                maxZoom: 20
+            }).addTo(map);
+
+            const carIcon = L.divIcon({
+                html: `<div style="width:20px;height:20px;background:#00ff88;border:3px solid white;border-radius:50%;box-shadow:0 0 10px #00ff88;"></div>`,
+                iconSize: [20, 20],
+                iconAnchor: [10, 10]
+            });
+
+            userMarker = L.marker([19.4326, -99.1332], { icon: carIcon }).addTo(map);
+        }
+
+        function initSearch() {
+            const input = document.getElementById('searchInput');
+            const results = document.getElementById('searchResults');
+            
+            let debounceTimer;
+            
+            input.addEventListener('input', (e) => {
+                clearTimeout(debounceTimer);
+                const query = e.target.value.trim();
+                
+                if (query.length < 3) {
+                    results.classList.remove('active');
+                    return;
+                }
+                
+                debounceTimer = setTimeout(() => searchLocation(query), 500);
+            });
+            
+            // Cerrar resultados al hacer click fuera
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.search-container')) {
+                    results.classList.remove('active');
+                }
+            });
+        }
+
+        async function searchLocation(query) {
+            const resultsDiv = document.getElementById('searchResults');
+            
+            try {
+                // Usar Nominatim (OpenStreetMap) - gratuito
+                const response = await fetch(`${CONFIG.GEOCODING_API}?format=json&q=${encodeURIComponent(query)}&limit=5&countrycodes=mx,es,ar,co,cl,pe`);
+                const data = await response.json();
+                
+                resultsDiv.innerHTML = '';
+                
+                if (data.length === 0) {
+                    resultsDiv.innerHTML = '<div class="result-item"><div class="result-info"><div class="result-name">No se encontraron resultados</div></div></div>';
+                } else {
+                    data.forEach(place => {
+                        const item = document.createElement('div');
+                        item.className = 'result-item';
+                        item.innerHTML = `
+                            <div class="result-icon"><i class="fas fa-map-marker-alt"></i></div>
+                            <div class="result-info">
+                                <div class="result-name">${place.display_name.split(',')[0]}</div>
+                                <div class="result-address">${place.display_name}</div>
+                            </div>
+                        `;
+                        item.onclick = () => selectDestination(place);
+                        resultsDiv.appendChild(item);
+                    });
+                }
+                
+                resultsDiv.classList.add('active');
+                
+            } catch (error) {
+                console.error('Error buscando:', error);
+            }
+        }
+
+        function selectDestination(place) {
+            document.getElementById('searchResults').classList.remove('active');
+            document.getElementById('searchInput').value = place.display_name.split(',')[0];
+            
+            destination = {
+                lat: parseFloat(place.lat),
+                lng: parseFloat(place.lon),
+                name: place.display_name
+            };
+            
+            // Calcular ruta
+            calculateRoute();
+        }
+
+        function calculateRoute() {
+            if (!destination) return;
+            
+            const start = userMarker.getLatLng();
+            const end = L.latLng(destination.lat, destination.lng);
+            
+            // Limpiar ruta anterior
+            if (routingControl) {
+                map.removeControl(routingControl);
+            }
+            
+            // Crear nueva ruta usando OSRM (gratuito)
+            routingControl = L.Routing.control({
+                waypoints: [start, end],
+                routeWhileDragging: false,
+                addWaypoints: false,
+                draggableWaypoints: false,
+                fitSelectedRoutes: true,
+                lineOptions: {
+                    styles: [{ color: '#00ff88', weight: 6, opacity: 0.8 }]
+                },
+                createMarker: function() { return null; },
+                show: false // Ocultar panel de instrucciones por defecto
+            }).addTo(map);
+            
+            // Evento cuando se calcula la ruta
+            routingControl.on('routesfound', (e) => {
+                const route = e.routes[0];
+                const summary = route.summary;
+                
+                isNavigating = true;
+                document.getElementById('navPanel').style.display = 'grid';
+                document.getElementById('cancelNav').classList.add('active');
+                
+                // Actualizar UI con primera instrucción
+                updateNavigationUI(route);
+                
+                // Iniciar seguimiento de navegación
+                startNavigationTracking(route);
+            });
+            
+            // Añadir marcador de destino
+            L.marker(end).addTo(map).bindPopup(destination.name).openPopup();
+        }
+
+        function updateNavigationUI(route) {
+            const instructions = route.instructions;
+            if (instructions && instructions.length > 0) {
+                const current = instructions[0];
+                document.getElementById('navDistance').textContent = formatDistance(current.distance);
+                document.getElementById('navInstruction').textContent = current.text;
+                
+                // Icono según tipo de giro
+                const icon = document.getElementById('navArrow');
+                if (current.type.includes('Right')) {
+                    icon.innerHTML = '<i class="fas fa-arrow-right"></i>';
+                } else if (current.type.includes('Left')) {
+                    icon.innerHTML = '<i class="fas fa-arrow-left"></i>';
+                } else {
+                    icon.innerHTML = '<i class="fas fa-arrow-up"></i>';
+                }
+            }
+            
+            // ETA
+            const totalTime = Math.round(route.summary.totalTime / 60);
+            const arrival = new Date(Date.now() + totalTime * 60000);
+            document.getElementById('etaTime').textContent = 
+                arrival.getHours().toString().padStart(2,'0') + ':' + 
+                arrival.getMinutes().toString().padStart(2,'0');
+        }
+
+        function startNavigationTracking(route) {
+            // Actualizar instrucciones según nos acercamos
+            const checkInterval = setInterval(() => {
+                if (!isNavigating) {
+                    clearInterval(checkInterval);
+                    return;
+                }
+                
+                // Encontrar el segmento actual
+                const userPos = userMarker.getLatLng();
+                let minDist = Infinity;
+                let currentIndex = 0;
+                
+                route.coordinates.forEach((coord, idx) => {
+                    const dist = userPos.distanceTo(L.latLng(coord.lat, coord.lng));
+                    if (dist < minDist) {
+                        minDist = dist;
+                        currentIndex = idx;
+                    }
+                });
+                
+                // Actualizar UI con instrucción actual
+                // (Simplificado - en producción usarías la API de instrucciones)
+            }, 2000);
+        }
+
+        function formatDistance(meters) {
+            if (meters < 1000) return Math.round(meters) + ' m';
+            return (meters / 1000).toFixed(1) + ' km';
+        }
+
+        function cancelNavigation() {
+            isNavigating = false;
+            if (routingControl) {
+                map.removeControl(routingControl);
+                routingControl = null;
+            }
+            document.getElementById('navPanel').style.display = 'none';
+            document.getElementById('cancelNav').classList.remove('active');
+            document.getElementById('searchInput').value = '';
+            destination = null;
+        }
+
+        // ==================== GPS REAL ====================
+        function startGpsTracking() {
+            const options = {
+                enableHighAccuracy: true,
+                timeout: 5000,
+                maximumAge: 0
+            };
+
+            watchId = navigator.geolocation.watchPosition(
+                handlePosition,
+                handlePositionError,
+                options
+            );
+        }
+
+        function handlePosition(position) {
+            const { latitude, longitude, speed, accuracy } = position.coords;
+            
+            document.getElementById('gpsDot').classList.add('active');
+            document.getElementById('gpsText').textContent = `GPS ±${Math.round(accuracy)}m`;
+            
+            const latlng = [latitude, longitude];
+            userMarker.setLatLng(latlng);
+            
+            // Solo centrar si no estamos navegando (para no molestar al usuario)
+            if (!isNavigating && positionHistory.length === 0) {
+                map.setView(latlng, 17);
+            }
+            
+            // Calcular velocidad
+            let speedKmh = 0;
+            if (speed !== null && speed !== undefined) {
+                speedKmh = Math.round(speed * 3.6);
+            } else {
+                speedKmh = calculateSpeedManual(latitude, longitude);
+            }
+            
+            updateSpeedometer(speedKmh);
+            
+            positionHistory.push({ lat: latitude, lng: longitude, time: Date.now() });
+            if (positionHistory.length > 10) positionHistory.shift();
+        }
+
+        function calculateSpeedManual(lat, lng) {
+            if (positionHistory.length < 2) return 0;
+            const last = positionHistory[positionHistory.length - 1];
+            const timeDiff = (Date.now() - last.time) / 1000;
+            if (timeDiff < 1) return currentSpeed;
+            
+            const dist = calculateDistance(last.lat, last.lng, lat, lng);
+            return Math.round((dist / (timeDiff / 3600)));
+        }
+
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon/2) * Math.sin(dLon/2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        }
+
+        function handlePositionError(error) {
+            document.getElementById('gpsText').textContent = 'GPS Error';
+        }
+
+        function updateSpeedometer(speed) {
+            currentSpeed = speed;
+            const el = document.getElementById('speedValue');
+            el.textContent = speed;
+            
+            el.classList.remove('danger', 'warning');
+            const limit = parseInt(document.getElementById('limitBadge').textContent);
+            
+            if (speed > limit + 15) {
+                el.classList.add('danger');
+                if (!isMuted) playBeep();
+            } else if (speed > limit + 5) {
+                el.classList.add('warning');
+            }
+        }
+
+        // ==================== DEMO MODE ====================
+        function startDemoMode() {
+            // Simular movimiento para demo
+            let lat = 19.4326, lng = -99.1332;
+            let angle = 0;
+            
+            setInterval(() => {
+                angle += 0.1;
+                lat += Math.sin(angle) * 0.0001;
+                lng += Math.cos(angle) * 0.0001;
+                
+                userMarker.setLatLng([lat, lng]);
+                updateSpeedometer(Math.floor(Math.random() * 40) + 30);
+                
+                document.getElementById('gpsDot').classList.add('active');
+                document.getElementById('gpsText').textContent = 'DEMO MODE';
+            }, 2000);
+        }
+
+        // ==================== SPOTIFY ====================
+        function checkSpotifyAuth() {
+            const hash = window.location.hash;
+            if (hash && hash.includes('access_token')) {
+                const params = new URLSearchParams(hash.substring(1));
+                spotifyToken = params.get('access_token');
+                localStorage.setItem('spotify_token', spotifyToken);
+                history.replaceState(null, null, window.location.pathname);
+            }
+            
+            if (spotifyToken) initSpotifyPlayer();
+        }
+
+        function initSpotifyPlayer() {
+            window.onSpotifyWebPlaybackSDKReady = () => {
+                spotifyPlayer = new Spotify.Player({
+                    name: 'DriveReal Car',
+                    getOAuthToken: cb => cb(spotifyToken),
+                    volume: 0.8
+                });
+
+                spotifyPlayer.addListener('ready', ({ device_id }) => {
+                    document.getElementById('connectBtn').style.display = 'none';
+                    document.getElementById('musicControls').style.display = 'flex';
+                    
+                    // Transferir reproducción
+                    fetch('https://api.spotify.com/v1/me/player', {
+                        method: 'PUT',
+                        headers: { 'Authorization': 'Bearer ' + spotifyToken, 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ device_ids: [device_id], play: false })
+                    });
+                });
+
+                spotifyPlayer.addListener('player_state_changed', state => {
+                    if (!state) return;
+                    const track = state.track_window.current_track;
+                    if (track) {
+                        document.getElementById('musicTrack').textContent = track.name;
+                        document.getElementById('musicArtist').textContent = track.artists.map(a => a.name).join(', ');
+                        if (track.album.images[0]) {
+                            document.getElementById('albumImg').src = track.album.images[0].url;
+                            document.getElementById('albumImg').style.display = 'block';
+                        }
+                        document.getElementById('playBtn').innerHTML = state.paused ? 
+                            '<i class="fas fa-play"></i>' : '<i class="fas fa-pause"></i>';
+                    }
+                });
+
+                spotifyPlayer.connect();
+            };
+            
+            if (window.Spotify) window.onSpotifyWebPlaybackSDKReady();
+        }
+
+        function musicToggle() {
+            if (spotifyPlayer) spotifyPlayer.togglePlay();
+        }
+
+        function musicNext() {
+            if (spotifyPlayer) spotifyPlayer.nextTrack();
+        }
+
+        function musicPrev() {
+            if (spotifyPlayer) spotifyPlayer.previousTrack();
+        }
+
+        // ==================== UTILIDADES ====================
+        function centerOnUser() {
+            const pos = userMarker.getLatLng();
+            map.setView(pos, 17);
+        }
+
+        function toggleTraffic() {
+            // Implementar capa de tráfico si está disponible
+        }
+
+        function toggleView() {
+            // Cambiar entre 2D/3D o satélite/mapa
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            document.getElementById('btnMute').innerHTML = isMuted ? 
+                '<i class="fas fa-volume-mute"></i>' : '<i class="fas fa-volume-up"></i>';
+        }
+
+        function playBeep() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.frequency.value = 800;
+                gain.gain.value = 0.3;
+                osc.start();
+                setTimeout(() => osc.stop(), 150);
+            } catch(e) {}
+        }
+
+        function showMenu() {
+            const options = prompt('Menú:\n1. Cambiar límite de velocidad\n2. Reportar tráfico\n3. Configuración\n4. Cerrar sesión Spotify');
+            if (options === '1') {
+                const newLimit = prompt('Nuevo límite (km/h):', '50');
+                if (newLimit) document.getElementById('limitBadge').textContent = newLimit;
+            } else if (options === '4') {
+                localStorage.removeItem('spotify_token');
+                location.reload();
+            }
+        }
+
+        // Iniciar
+        window.onload = () => {
+            if (window.location.hash.includes('access_token')) {
+                startApp();
+            }
+        };
+    </script>
+</body>
+</html>
